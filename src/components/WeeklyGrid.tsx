@@ -1046,12 +1046,10 @@ export function WeeklyGrid({
                     )}
                   >
                     <div className={styles.dayHeading}>
-                      <div>
-                        <div>{day}</div>
-                        <div className={styles.dayDate}>{columnDates[i]}</div>
-                      </div>
+                      <span className={styles.dayName}>{day}</span>
+                      <span className={styles.dayDate}>{columnDates[i]}</span>
                       {canEditAvailability && inRange && (
-                        <div className={styles.dayActions}>
+                        <>
                           <button type="button" className={styles.dayAction} aria-label={copyLabel}
                             title={copyLabel} onClick={() => copyDay(i)}>
                             {isCopied ? <Check size={12} /> : <Copy size={12} />}
@@ -1060,7 +1058,7 @@ export function WeeklyGrid({
                             title={pasteLabel} disabled={!copiedDay} onClick={() => pasteDay(i)}>
                             <ClipboardPaste size={12} />
                           </button>
-                        </div>
+                        </>
                       )}
                     </div>
                   </th>
