@@ -47,7 +47,10 @@ function updateProfile(args: Args) {
   const clean: Record<string, unknown> = {};
   if (args.displayName !== undefined) clean.displayName = args.displayName;
   if (args.timezone !== undefined) clean.timezone = args.timezone;
-  if (args.weekStartDay !== undefined) clean.weekStartDay = args.weekStartDay;
+  if (args.weekStartDay !== undefined) {
+    clean.weekStartDay = args.weekStartDay;
+    clean.weekStartDayExplicit = true;
+  }
   if (args.dstNotifications !== undefined) clean.dstNotifications = args.dstNotifications;
   if (args.nominationHoverEnabled !== undefined) clean.nominationHoverEnabled = args.nominationHoverEnabled;
   if (args.nominationHoverDelayMs !== undefined) clean.nominationHoverDelayMs = args.nominationHoverDelayMs;
