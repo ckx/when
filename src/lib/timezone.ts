@@ -1,3 +1,4 @@
+import { DEFAULT_WEEK_START_DAY } from "../../shared/weekStart";
 import { DateTime } from "luxon";
 
 export type ScheduleType = "one-off" | "recurring";
@@ -197,7 +198,7 @@ export function formatTimeSlot(slot: string): string {
 /**
  * Get day names starting from the configured start day.
  */
-export function getDayNames(startDay: number = 0): string[] {
+export function getDayNames(startDay: number = DEFAULT_WEEK_START_DAY): string[] {
   const allDays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   const result: string[] = [];
   for (let i = 0; i < 7; i++) {
@@ -211,7 +212,7 @@ export function getDayNames(startDay: number = 0): string[] {
  */
 export function getWeekDates(
   referenceDate: DateTime,
-  startDay: number = 0
+  startDay: number = DEFAULT_WEEK_START_DAY
 ): DateTime[] {
   // Find the most recent startDay on or before referenceDate
   const refDow = referenceDate.weekday === 7 ? 0 : referenceDate.weekday; // Convert to JS convention

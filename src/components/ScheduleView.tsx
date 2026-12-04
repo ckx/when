@@ -1,3 +1,4 @@
+import { DEFAULT_WEEK_START_DAY } from "../../shared/weekStart";
 import { useState, useEffect, useCallback } from "react";
 import { useParams } from "react-router";
 import { useQuery, useMutation } from "convex/react";
@@ -188,7 +189,7 @@ function SchedulePage({ id }: { id: string | undefined }) {
 
   // The reference date for the current week view
   const referenceDate = DateTime.now().setZone(timezone).plus({ weeks: weekOffset });
-  const weekStartDay = profile?.weekStartDay ?? 0;
+  const weekStartDay = profile?.weekStartDay ?? DEFAULT_WEEK_START_DAY;
   const weekDates = getWeekDates(referenceDate, weekStartDay);
   const viewedWeek = weekDates[0].toISODate();
 

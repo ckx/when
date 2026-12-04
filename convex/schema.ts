@@ -18,6 +18,7 @@ export default defineSchema({
     profileImageLastCheckedAt: v.optional(v.number()),
     timezone: v.string(),
     weekStartDay: v.number(), // 0=Sunday, 1=Monday, ..., 6=Saturday
+    weekStartDayExplicit: v.optional(v.boolean()),
     dstNotifications: v.boolean(),
     nominationHoverEnabled: v.optional(v.boolean()),
     nominationHoverDelayMs: v.optional(v.number()),
