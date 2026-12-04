@@ -123,7 +123,7 @@ function SchedulePage({ id }: { id: string | undefined }) {
     schedule?.disallowCantDo && selectMode === "cant-do" ? "auto" : selectMode;
   const [allowMode, setAllowMode] = useState<AllowMode>("auto");
   const [creatorMode, setCreatorMode] = useState<CreatorMode>(null);
-  const [weekOffset, setWeekOffset] = useState(0);
+  const [selectedWeekOffset, setWeekOffset] = useState<number | null>(null);
   const viewedWeeksKey = `when_viewed_schedule_weeks:${id}`;
   const [viewedWeeks, setViewedWeeks] = useState(() => new Set(readViewedWeeks(viewedWeeksKey)));
   const [hasName, setHasName] = useState(false);
@@ -187,9 +187,17 @@ function SchedulePage({ id }: { id: string | undefined }) {
     && !isBlocked
     && !isParticipationClosed;
 
-  // The reference date for the current week view
-  const referenceDate = DateTime.now().setZone(timezone).plus({ weeks: weekOffset });
+  const now = DateTime.now().setZone(timezone);
   const weekStartDay = profile?.weekStartDay ?? DEFAULT_WEEK_START_DAY;
+  const startDate = schedule?.type === "one-off" ? schedule.dateRangeStart : schedule?.recurringStartDate;
+  const minDate = startDate
+    ? DateTime.fromISO(startDate, { zone: schedule?.creatorTimezone }).startOf("day").setZone(timezone)
+    : null;
+  const openingWeekOffset = schedule?.type === "one-off" && minDate && minDate > now
+    ? Math.floor(minDate.diff(getWeekDates(now, weekStartDay)[0].startOf("day"), "weeks").weeks)
+    : 0;
+  const weekOffset = selectedWeekOffset ?? openingWeekOffset;
+  const referenceDate = now.plus({ weeks: weekOffset });
   const weekDates = getWeekDates(referenceDate, weekStartDay);
   const viewedWeek = weekDates[0].toISODate();
 
@@ -772,62 +780,34 @@ function SchedulePage({ id }: { id: string | undefined }) {
     );
   }
 
-  // Determine navigation boundaries based on schedule type
-  const getNavigationBoundaries = () => {
-    if (schedule.type === "one-off") {
-      const startDate = schedule.dateRangeStart
-        ? DateTime.fromISO(schedule.dateRangeStart, {
-            zone: schedule.creatorTimezone,
-          })
-            .startOf("day")
-            .setZone(timezone)
-        : null;
-      const endDate = schedule.dateRangeEnd
-        ? DateTime.fromISO(schedule.dateRangeEnd, {
-            zone: schedule.creatorTimezone,
-          })
-            .endOf("day")
-            .setZone(timezone)
-        : null;
-      return { minDate: startDate, maxDate: endDate };
-    } else {
-      const startDate = schedule.recurringStartDate
-        ? DateTime.fromISO(schedule.recurringStartDate, {
-            zone: schedule.creatorTimezone,
-          })
-            .startOf("day")
-            .setZone(timezone)
-        : null;
-      return { minDate: startDate, maxDate: null };
-    }
-  };
-
-  const boundaries = getNavigationBoundaries();
+  const maxDate = schedule.type === "one-off" && schedule.dateRangeEnd
+    ? DateTime.fromISO(schedule.dateRangeEnd, { zone: schedule.creatorTimezone }).endOf("day").setZone(timezone)
+    : null;
   const nextWeekStart = getWeekDates(referenceDate.plus({ weeks: 1 }), weekStartDay)[0].toISODate()!;
-  const canGoForward = !boundaries.maxDate || nextWeekStart <= boundaries.maxDate.toISODate()!;
+  const canGoForward = !maxDate || nextWeekStart <= maxDate.toISODate()!;
   const highlightNextWeek =
     weekOffset >= 0 &&
-    boundaries.maxDate !== null &&
+    maxDate !== null &&
     canGoForward &&
     !viewedWeeks.has(nextWeekStart);
 
   // Check if we can navigate backward (prev week has any overlap with date range)
   const canGoBack = () => {
-    if (!boundaries.minDate) return true;
+    if (!minDate) return true;
     const prevWeekDates = getWeekDates(referenceDate.minus({ weeks: 1 }), weekStartDay);
     const prevWeekEnd = prevWeekDates[6]; // Last day of previous week
-    return prevWeekEnd.toISODate()! >= boundaries.minDate.toISODate()!;
+    return prevWeekEnd.toISODate()! >= minDate.toISODate()!;
   };
 
   const handleWeekBack = () => {
     if (canGoBack()) {
-      setWeekOffset((w) => w - 1);
+      setWeekOffset(weekOffset - 1);
     }
   };
 
   const handleWeekForward = () => {
     if (canGoForward) {
-      setWeekOffset((w) => w + 1);
+      setWeekOffset(weekOffset + 1);
     }
   };
 
@@ -1190,7 +1170,7 @@ function SchedulePage({ id }: { id: string | undefined }) {
 
           {/* Week navigation */}
           <div className={cx(styles.inlineClusterTight, styles.weekNavigation)}>
-            {weekOffset !== 0 && (
+            {openingWeekOffset === 0 && weekOffset !== 0 && (
               <button
                 type="button"
                 onClick={() => setWeekOffset(0)}
