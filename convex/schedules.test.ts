@@ -142,3 +142,129 @@ it("omits Can't Do from linked availability and keeps the saved template intact"
   const template = await t.run((ctx) => ctx.db.get(savedAvailabilityId));
   expect(template?.slots).toEqual([cantDo, maybe]);
 });
+
+it("copies saved availability onto one-off dates without linking or overriding calendar nominations", async () => {
+  const { t, owner, participant, profileId, scheduleFields } = await setup();
+  const scheduleId = await owner.mutation(api.schedules.create, {
+    ...scheduleFields,
+    type: "one-off",
+    dateRangeStart: "2026-11-02",
+    dateRangeEnd: "2026-11-09",
+  });
+  await owner.mutation(api.schedules.setDisallowedSlots, {
+    scheduleId,
+    slots: [{ dayKey: "2026-11-04", timeSlot: "17:00" }],
+  });
+  const response = { scheduleId, profileId, timezone: "UTC" };
+  await participant.mutation(api.selections.set, {
+    ...response,
+    dayKey: "2026-11-03",
+    timeSlot: "12:00",
+    state: "maybe",
+  });
+  const slots = [
+    { dayKey: "0", timeSlot: "20:00", state: "can-do" },
+    { dayKey: "1", timeSlot: "08:00", state: "maybe" },
+    { dayKey: "3", timeSlot: "09:00", state: "can-do" },
+    cantDo,
+  ] as const;
+  const savedAvailabilityId = await t.run(async (ctx) => {
+    await ctx.db.insert("selections", {
+      ...response,
+      dayKey: "2026-11-02",
+      timeSlot: "16:00",
+      state: "cant-do",
+      source: "calendar",
+      externalEventId: "busy",
+    });
+    const savedAvailabilityId = await ctx.db.insert("savedAvailabilities", {
+      profileId,
+      name: "Usual week",
+      timezone: "America/Los_Angeles",
+      slots: [...slots],
+    });
+    await ctx.db.insert("availabilityLinks", { scheduleId, profileId, savedAvailabilityId });
+    return savedAvailabilityId;
+  });
+  const apply = () => participant.mutation(api.savedAvailabilities.applyToSchedule, {
+    scheduleId,
+    savedAvailabilityId,
+  });
+  await apply();
+  await apply();
+
+  const schedule = await t.query(api.schedules.get, { scheduleId });
+  expect(schedule?.availabilityLinks).toEqual([]);
+  expect(schedule?.selections.map(({ dayKey, timeSlot, timezone, state }) => (
+    [dayKey, timeSlot, timezone, state]
+  ))).toEqual([
+    ["2026-11-01", "20:00", "America/Los_Angeles", "can-do"],
+    ["2026-11-08", "20:00", "America/Los_Angeles", "can-do"],
+    ["2026-11-09", "08:00", "America/Los_Angeles", "maybe"],
+  ]);
+  const calendarRows = await t.run((ctx) => ctx.db.query("selections")
+    .withIndex("by_schedule_profile_source", (q) =>
+      q.eq("scheduleId", scheduleId).eq("profileId", profileId).eq("source", "calendar")
+    ).collect());
+  expect(calendarRows).toEqual([expect.objectContaining({ externalEventId: "busy" })]);
+
+  await participant.mutation(api.selections.set, {
+    ...response,
+    dayKey: "2026-11-01",
+    timeSlot: "20:00",
+    timezone: "America/Los_Angeles",
+    scheduleDayKey: "2026-11-02",
+    state: "maybe",
+  });
+  const updated = await t.query(api.schedules.get, { scheduleId });
+  expect(updated?.selections.find(({ dayKey }) => dayKey === "2026-11-01")?.state).toBe("maybe");
+  expect((await t.run((ctx) => ctx.db.get(savedAvailabilityId)))?.slots).toEqual(slots);
+});
+
+it("saves only the participant's nominations in the viewed one-off week as weekday slots", async () => {
+  const { t, owner, participant, profileId, scheduleFields } = await setup();
+  const scheduleId = await owner.mutation(api.schedules.create, {
+    ...scheduleFields,
+    type: "one-off",
+    dateRangeStart: "2026-11-02",
+    dateRangeEnd: "2026-11-16",
+  });
+  const response = { scheduleId, profileId, timezone: "UTC" };
+  await participant.mutation(api.selections.batchSet, {
+    ...response,
+    selections: [
+      { dayKey: "2026-11-05", timeSlot: "14:00", state: "maybe" },
+      { dayKey: "2026-11-10", timeSlot: "03:00", state: "can-do" },
+      { dayKey: "2026-11-16", timeSlot: "03:00", state: "maybe" },
+    ],
+  });
+  await owner.mutation(api.selections.set, {
+    ...response,
+    profileId: scheduleFields.creatorProfileId,
+    dayKey: "2026-11-10",
+    timeSlot: "09:00",
+    state: "can-do",
+  });
+  const before = await t.query(api.schedules.get, { scheduleId });
+  const saveArgs = { scheduleId, name: "Week of Nov 9", timezone: "America/Los_Angeles" };
+  await expect(participant.mutation(api.savedAvailabilities.saveFromOneOffWeek, {
+    ...saveArgs,
+    weekStartDate: "2026-11-23",
+  })).rejects.toThrow("Add nominations to this week");
+
+  await participant.mutation(api.savedAvailabilities.saveFromOneOffWeek, {
+    ...saveArgs,
+    weekStartDate: "2026-11-09",
+  });
+  expect(await participant.query(api.savedAvailabilities.listForProfile)).toEqual([
+    expect.objectContaining({
+      name: saveArgs.name,
+      timezone: saveArgs.timezone,
+      slots: [
+        { dayKey: "1", timeSlot: "19:00", state: "can-do" },
+        { dayKey: "0", timeSlot: "19:00", state: "maybe" },
+      ],
+    }),
+  ]);
+  expect(await t.query(api.schedules.get, { scheduleId })).toEqual(before);
+});

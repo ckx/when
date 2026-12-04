@@ -11,13 +11,15 @@ interface SavedAvailability {
 
 interface Props {
   savedAvailabilities: SavedAvailability[];
-  onApply: (savedAvailabilityId: Id<"savedAvailabilities">) => Promise<void>;
+  scheduleType: "one-off" | "recurring";
+  onApply: (savedAvailabilityId: Id<"savedAvailabilities">) => Promise<boolean>;
   onManage: () => void;
   onClose: () => void;
 }
 
 export function ApplyAvailabilityModal({
   savedAvailabilities,
+  scheduleType,
   onApply,
   onManage,
   onClose,
@@ -31,8 +33,7 @@ export function ApplyAvailabilityModal({
     if (!selectedId) return;
     setApplying(true);
     try {
-      await onApply(selectedId as Id<"savedAvailabilities">);
-      onClose();
+      if (await onApply(selectedId)) onClose();
     } catch (err) {
       console.error("Failed to apply availability:", err);
     } finally {
@@ -64,8 +65,9 @@ export function ApplyAvailabilityModal({
         </div>
 
         <p className={styles.bodyText}>
-          Choose which saved availability to apply to this schedule. Your
-          current nominations will be replaced.
+          {scheduleType === "one-off"
+            ? "Copy saved availability across this schedule's dates and replace your current nominations. Calendar nominations are kept."
+            : "Choose which saved availability to apply to this schedule. Your current nominations will be replaced."}
         </p>
 
         <select
