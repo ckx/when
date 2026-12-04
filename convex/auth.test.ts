@@ -48,12 +48,32 @@ describe("googly auth profile integration", () => {
     });
     expect(current?._id).toBe(profileId);
     expect(current?.authType).toBe("anonymous");
+    expect(current?.weekStartDay).toBe(1);
     expect(current).not.toHaveProperty("identityId");
     expect(JSON.stringify(current)).not.toContain(CLAIM_A);
 
     const stored = await t.run(async (ctx) => ctx.db.get(profileId));
     expect(stored?.identityId).toBeTruthy();
     expect(stored).not.toHaveProperty("anonymousClaim");
+  });
+
+  it("opens legacy Sunday profiles on Monday and honors a later Sunday choice", async () => {
+    const t = setup();
+    const id = await ensureAnonymous(t, CLAIM_A, "Alice");
+    const viewer = { anonymousClaim: CLAIM_A };
+    await t.run((ctx) => ctx.db.patch(id, { weekStartDay: 0 }));
+
+    expect((await t.query(api.users.currentUserProfile, viewer))?.weekStartDay).toBe(1);
+    await t.mutation(api.users.updateProfile, { ...viewer, weekStartDay: 0 });
+    await t.mutation(api.users.updateProfile, { ...viewer, displayName: "Ali" });
+    expect((await t.query(api.users.currentUserProfile, viewer))?.weekStartDay).toBe(0);
+  });
+
+  it("keeps other legacy week starts", async () => {
+    const t = setup();
+    const id = await ensureAnonymous(t, CLAIM_A, "Alice");
+    await t.run((ctx) => ctx.db.patch(id, { weekStartDay: 6 }));
+    expect((await t.query(api.users.currentUserProfile, { anonymousClaim: CLAIM_A }))?.weekStartDay).toBe(6);
   });
 
   it("defaults, saves, and validates nomination hover preferences on the caller's profile", async () => {
