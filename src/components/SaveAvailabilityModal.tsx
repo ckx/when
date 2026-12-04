@@ -3,21 +3,21 @@ import { X } from "lucide-react";
 import styles from "../styles/app.module.css";
 
 interface Props {
-  onSave: (name: string) => Promise<void>;
+  weekLabel?: string;
+  onSave: (name: string) => Promise<boolean>;
   onClose: () => void;
 }
 
-export function SaveAvailabilityModal({ onSave, onClose }: Props) {
+export function SaveAvailabilityModal({ weekLabel, onSave, onClose }: Props) {
   const [name, setName] = useState("");
   const [saving, setSaving] = useState(false);
 
   const handleSave = async () => {
     const trimmed = name.trim();
-    if (!trimmed) return;
+    if (saving || !trimmed) return;
     setSaving(true);
     try {
-      await onSave(trimmed);
-      onClose();
+      if (await onSave(trimmed)) onClose();
     } catch (err) {
       console.error("Failed to save availability:", err);
     } finally {
@@ -49,12 +49,14 @@ export function SaveAvailabilityModal({ onSave, onClose }: Props) {
         </div>
 
         <p className={styles.bodyText}>
-          Give your saved availability a name. Your current nominations will be
-          saved and linked to this schedule.
+          {weekLabel
+            ? `Save your nominations for ${weekLabel} as a weekly template.`
+            : "Give your saved availability a name. Your current nominations will be saved and linked to this schedule."}
         </p>
 
         <input
           type="text"
+          aria-label="Availability name"
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="e.g. Weekday evenings, Weekend mornings..."
@@ -77,7 +79,7 @@ export function SaveAvailabilityModal({ onSave, onClose }: Props) {
             disabled={saving || !name.trim()}
             className={styles.buttonPrimary}
           >
-            {saving ? "Saving..." : "Save & Link"}
+            {saving ? "Saving..." : weekLabel ? "Save" : "Save & Link"}
           </button>
         </div>
       </div>

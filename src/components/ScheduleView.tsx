@@ -144,6 +144,7 @@ function SchedulePage({ id }: { id: string | undefined }) {
 
   // Availability link mutations
   const applyToScheduleMut = useMutation(api.savedAvailabilities.applyToSchedule);
+  const saveFromOneOffWeekMut = useMutation(api.savedAvailabilities.saveFromOneOffWeek);
   const saveNewAndLinkMut = useMutation(api.savedAvailabilities.saveNewAndLink);
   const saveOverwriteDefaultMut = useMutation(api.savedAvailabilities.saveOverwriteDefaultAndLink);
   const unlinkFromScheduleMut = useMutation(api.savedAvailabilities.unlinkFromSchedule);
@@ -366,36 +367,21 @@ function SchedulePage({ id }: { id: string | undefined }) {
   );
 
   // Availability handlers
-  const handleApply = useCallback(
+  const handleApplyAvailability = useCallback(
     async (savedAvailabilityId: Id<"savedAvailabilities">) => {
-      if (!savedAvailabilityId) {
-        // Signal to open the modal (multiple availabilities)
-        setShowApplyModal(true);
-        return;
-      }
-      if (!profile || !schedule) return;
+      if (!profile || !schedule) return false;
       try {
         await applyToScheduleMut({
           savedAvailabilityId,
           scheduleId: schedule._id,
         });
+        return true;
       } catch (err) {
-        reportFailure("Couldn't apply that availability.", err);
-      }
-    },
-    [profile, schedule, applyToScheduleMut, reportFailure]
-  );
-
-  const handleApplyFromModal = useCallback(
-    async (savedAvailabilityId: Id<"savedAvailabilities">) => {
-      if (!profile || !schedule) return;
-      try {
-        await applyToScheduleMut({
-          savedAvailabilityId,
-          scheduleId: schedule._id,
-        });
-      } catch (err) {
-        reportFailure("Couldn't apply that availability.", err);
+        const message = err instanceof ConvexError && typeof err.data === "string"
+          ? err.data
+          : "Couldn't apply that availability.";
+        reportFailure(message, err);
+        return false;
       }
     },
     [profile, schedule, applyToScheduleMut, reportFailure]
@@ -415,18 +401,25 @@ function SchedulePage({ id }: { id: string | undefined }) {
 
   const handleSaveNew = useCallback(
     async (name: string) => {
-      if (!profile || !schedule) return;
+      if (!profile || !schedule) return false;
       try {
-        await saveNewAndLinkMut({
-          scheduleId: schedule._id,
-          name,
-          timezone,
-        });
+        const args = { scheduleId: schedule._id, name, timezone };
+        if (schedule.type === "one-off") {
+          if (!viewedWeek) return false;
+          await saveFromOneOffWeekMut({ ...args, weekStartDate: viewedWeek });
+          showToast("Availability saved.", "success");
+          return true;
+        }
+        return (await saveNewAndLinkMut(args)) !== null;
       } catch (err) {
-        reportFailure("Couldn't save your availability.", err);
+        const message = err instanceof ConvexError && typeof err.data === "string"
+          ? err.data
+          : "Couldn't save your availability.";
+        reportFailure(message, err);
+        return false;
       }
     },
-    [profile, schedule, timezone, saveNewAndLinkMut, reportFailure]
+    [profile, schedule, timezone, viewedWeek, saveFromOneOffWeekMut, saveNewAndLinkMut, showToast, reportFailure]
   );
 
   const handleUnlink = useCallback(async () => {
@@ -1170,7 +1163,13 @@ function SchedulePage({ id }: { id: string | undefined }) {
               profileId={profile._id}
               savedAvailabilities={savedAvailabilities ?? []}
               currentLink={currentLink}
-              onApply={handleApply}
+              onApply={(savedAvailabilityId) => {
+                if (savedAvailabilityId) {
+                  void handleApplyAvailability(savedAvailabilityId);
+                } else {
+                  setShowApplyModal(true);
+                }
+              }}
               onSaveOverwriteDefault={handleSaveOverwriteDefault}
               onSaveNew={() => setShowSaveNewModal(true)}
               onUnlink={handleUnlink}
@@ -1271,7 +1270,8 @@ function SchedulePage({ id }: { id: string | undefined }) {
       {showApplyModal && savedAvailabilities && (
         <ApplyAvailabilityModal
           savedAvailabilities={savedAvailabilities}
-          onApply={handleApplyFromModal}
+          scheduleType={schedule.type}
+          onApply={handleApplyAvailability}
           onManage={() => {
             setShowApplyModal(false);
             setShowManageModal(true);
@@ -1283,6 +1283,9 @@ function SchedulePage({ id }: { id: string | undefined }) {
       {/* Save new availability modal */}
       {showSaveNewModal && (
         <SaveAvailabilityModal
+          weekLabel={schedule.type === "one-off"
+            ? `${weekDates[0].toFormat("MMM d")}–${weekDates[6].toFormat("MMM d, yyyy")}`
+            : undefined}
           onSave={handleSaveNew}
           onClose={() => setShowSaveNewModal(false)}
         />

@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { DateTime } from "luxon";
 import {
   internalMutation,
@@ -15,6 +15,7 @@ import { requireGoogleProfile } from "./lib/auth";
 const SELECTION_DELETE_BATCH_SIZE = 500;
 const EFFECTIVE_SELECTION_LIMIT = 2000;
 const AVAILABILITY_LINK_BATCH_SIZE = 10;
+const ONE_OFF_SELECTION_LIMIT = 5000;
 
 type SavedAvailabilitySlot = {
   dayKey: string;
@@ -70,15 +71,11 @@ async function isParticipationDenied(
 // Disallowed slots and one-off date ranges are expressed in the schedule's
 // immutable creatorTimezone, so saved slots must be converted into those
 // coordinates before they can be compared.
-function allowedSlotsForSchedule(
-  schedule: Doc<"schedules">,
-  slots: SavedAvailabilitySlot[],
-  slotsTimezone: string
-): SavedAvailabilitySlot[] {
+function scheduleSlotFilter(schedule: Doc<"schedules">) {
   const referenceDate = DateTime.now().setZone(schedule.creatorTimezone);
-  const disallowed = schedule.disallowedSlots;
+  const disallowed = new Set(schedule.disallowedSlots?.map(cellKey));
 
-  return slots.filter((slot) => {
+  return (slot: SavedAvailabilitySlot, slotsTimezone: string) => {
     if (schedule.disallowCantDo && slot.state === "cant-do") return false;
 
     const scheduleCell = convertCellToTimezone(
@@ -89,28 +86,115 @@ function allowedSlotsForSchedule(
       referenceDate
     );
 
-    if (
-      disallowed?.some(
-        (s) =>
-          s.dayKey === scheduleCell.dayKey &&
-          s.timeSlot === scheduleCell.timeSlot
-      )
-    ) {
-      return false;
-    }
+    if (disallowed.has(cellKey(scheduleCell))) return false;
 
     if (
       schedule.type === "one-off" &&
-      schedule.dateRangeStart &&
-      schedule.dateRangeEnd &&
-      (scheduleCell.dayKey < schedule.dateRangeStart ||
-        scheduleCell.dayKey > schedule.dateRangeEnd)
+      (!scheduleCell.dayKey ||
+        (schedule.dateRangeStart && scheduleCell.dayKey < schedule.dateRangeStart) ||
+        (schedule.dateRangeEnd && scheduleCell.dayKey > schedule.dateRangeEnd))
     ) {
       return false;
     }
 
     return true;
-  });
+  };
+}
+
+function allowedSlotsForSchedule(
+  schedule: Doc<"schedules">,
+  slots: SavedAvailabilitySlot[],
+  slotsTimezone: string
+): SavedAvailabilitySlot[] {
+  const isAllowed = scheduleSlotFilter(schedule);
+  return slots.filter((slot) => isAllowed(slot, slotsTimezone));
+}
+
+function oneOffSlots(
+  schedule: Doc<"schedules">,
+  savedAvailability: Doc<"savedAvailabilities">
+): SavedAvailabilitySlot[] {
+  const { dateRangeStart, dateRangeEnd, creatorTimezone } = schedule;
+  if (!dateRangeStart || !dateRangeEnd) {
+    throw new ConvexError("Set a date range before applying saved availability.");
+  }
+
+  const { timezone } = savedAvailability;
+  const start = DateTime.fromISO(dateRangeStart, { zone: creatorTimezone });
+  const end = DateTime.fromISO(dateRangeEnd, { zone: creatorTimezone });
+  if (!start.isValid || !end.isValid || start > end) {
+    throw new ConvexError("Set a valid date range before applying saved availability.");
+  }
+
+  const slotsByWeekday = new Map<string, SavedAvailabilitySlot[]>();
+  const slots = new Map<string, SavedAvailabilitySlot>();
+  for (const slot of savedAvailability.slots) {
+    if (schedule.disallowCantDo && slot.state === "cant-do") continue;
+    if (!/^[0-6]$/.test(slot.dayKey)) {
+      // Older one-off links could write dated nominations to the saved template.
+      slots.set(cellKey(slot), slot);
+      continue;
+    }
+    const weekdaySlots = slotsByWeekday.get(slot.dayKey) ?? [];
+    weekdaySlots.push(slot);
+    slotsByWeekday.set(slot.dayKey, weekdaySlots);
+  }
+
+  const firstDay = start.startOf("day").setZone(timezone).startOf("day");
+  const lastDay = end.endOf("day").setZone(timezone).startOf("day");
+  for (let day = firstDay; slotsByWeekday.size > 0 && day <= lastDay; day = day.plus({ days: 1 })) {
+    for (const slot of slotsByWeekday.get(String(day.weekday % 7)) ?? []) {
+      const datedSlot = { ...slot, dayKey: day.toISODate()! };
+      const key = cellKey(datedSlot);
+      if (!slots.has(key)) slots.set(key, datedSlot);
+    }
+    if (slots.size > ONE_OFF_SELECTION_LIMIT) {
+      throw new ConvexError("This availability has too many nominations for the schedule's date range.");
+    }
+  }
+
+  return allowedSlotsForSchedule(schedule, [...slots.values()], timezone);
+}
+
+async function applyToOneOffSchedule(
+  ctx: MutationCtx,
+  schedule: Doc<"schedules">,
+  savedAvailability: Doc<"savedAvailabilities">
+) {
+  const scheduleId = schedule._id;
+  const { profileId, timezone } = savedAvailability;
+  const slots = oneOffSlots(schedule, savedAvailability);
+  const existing = await ctx.db
+    .query("selections")
+    .withIndex("by_schedule_profile", (q) =>
+      q.eq("scheduleId", scheduleId).eq("profileId", profileId)
+    )
+    .take(ONE_OFF_SELECTION_LIMIT + 1);
+  if (existing.length > ONE_OFF_SELECTION_LIMIT || slots.length > ONE_OFF_SELECTION_LIMIT) {
+    throw new ConvexError("This schedule has too many nominations to replace in one apply.");
+  }
+
+  const referenceDate = DateTime.now();
+  const instantKey = (slot: SavedAvailabilitySlot, slotTimezone: string) =>
+    cellKey(convertCellToTimezone("one-off", slot, slotTimezone, "UTC", referenceDate));
+  const calendarCells = new Set(existing
+    .filter((selection) => selection.source === "calendar")
+    .map((selection) => instantKey(selection, selection.timezone)));
+  const nominations = new Map<string, SavedAvailabilitySlot>();
+  for (const slot of slots) {
+    const key = instantKey(slot, timezone);
+    if (!calendarCells.has(key)) nominations.set(key, slot);
+  }
+  if (nominations.size === 0) {
+    throw new ConvexError("This saved availability has no slots to apply on these dates.");
+  }
+
+  for (const selection of existing) {
+    if (selection.source !== "calendar") await ctx.db.delete(selection._id);
+  }
+  for (const slot of nominations.values()) {
+    await ctx.db.insert("selections", { scheduleId, profileId, timezone, ...slot });
+  }
 }
 
 // Copy a saved availability's slots back into the schedule's selections,
@@ -275,6 +359,85 @@ async function getEffectiveSlots(
   );
 }
 
+// Save one dated week as an independent weekly template.
+export const saveFromOneOffWeek = mutation({
+  args: {
+    scheduleId: v.id("schedules"),
+    name: v.string(),
+    timezone: v.string(),
+    weekStartDate: v.string(),
+  },
+  returns: v.id("savedAvailabilities"),
+  handler: async (ctx, args) => {
+    const profile = await requireAuthenticatedProfile(ctx);
+    const { scheduleId, timezone, weekStartDate } = args;
+    const name = args.name.trim();
+    if (!name) throw new ConvexError("Enter a name for this availability.");
+
+    const schedule = await ctx.db.get(scheduleId);
+    if (!schedule || schedule.type !== "one-off") {
+      throw new ConvexError("Choose a one-off schedule to save a week.");
+    }
+    if (await isParticipationDenied(ctx, schedule, profile._id)) {
+      throw new ConvexError("Participation is closed for your profile.");
+    }
+
+    const weekStart = DateTime.fromISO(weekStartDate, { zone: timezone });
+    if (weekStart.toISODate() !== weekStartDate) {
+      throw new ConvexError("Choose a valid week to save.");
+    }
+    const weekEndDate = weekStart.plus({ days: 7 }).toISODate()!;
+    // A stored timezone can differ from the viewer's by more than 24 hours.
+    const earliestDate = weekStart.minus({ days: 2 }).toISODate()!;
+    const latestDate = weekStart.plus({ days: 8 }).toISODate()!;
+    const selections = await ctx.db.query("selections")
+      .withIndex("by_profile_schedule_day_time_isException_exceptionDate", (q) =>
+        q.eq("profileId", profile._id).eq("scheduleId", scheduleId)
+          .gte("dayKey", earliestDate).lte("dayKey", latestDate)
+      )
+      .take(ONE_OFF_SELECTION_LIMIT + 1);
+    if (selections.length > ONE_OFF_SELECTION_LIMIT) {
+      throw new ConvexError("This week has too many nominations to save at once.");
+    }
+
+    const link = await ctx.db.query("availabilityLinks")
+      .withIndex("by_schedule_profile", (q) => q.eq("scheduleId", scheduleId).eq("profileId", profile._id))
+      .unique();
+    const linked = link ? await ctx.db.get(link.savedAvailabilityId) : null;
+    const isAllowed = scheduleSlotFilter(schedule);
+    const slots = new Map<string, SavedAvailabilitySlot>();
+    const saveSlot = (slot: SavedAvailabilitySlot, sourceTimezone: string) => {
+      if (!isAllowed(slot, sourceTimezone)) return;
+      const viewerCell = convertCellToTimezone("one-off", slot, sourceTimezone, timezone, weekStart);
+      if (!viewerCell.dayKey || viewerCell.dayKey < weekStartDate || viewerCell.dayKey >= weekEndDate) return;
+
+      const day = DateTime.fromISO(viewerCell.dayKey, { zone: timezone });
+      const weeklySlot = { dayKey: String(day.weekday % 7), timeSlot: viewerCell.timeSlot, state: slot.state };
+      slots.set(cellKey(weeklySlot), weeklySlot);
+    };
+
+    for (const selection of selections) {
+      if (selection.source !== "calendar" && (!link || selection.isException)) {
+        saveSlot(selection, selection.timezone);
+      }
+    }
+    // Legacy one-off links could store dated nominations in the linked template.
+    if (linked?.profileId === profile._id) {
+      for (const slot of linked.slots) saveSlot(slot, linked.timezone);
+    }
+    if (slots.size === 0) {
+      throw new ConvexError("Add nominations to this week before saving availability.");
+    }
+
+    return await ctx.db.insert("savedAvailabilities", {
+      profileId: profile._id,
+      name,
+      timezone,
+      slots: [...slots.values()],
+    });
+  },
+});
+
 // Save current schedule selections as a new saved availability and link it
 export const saveNewAndLink = mutation({
   args: {
@@ -426,7 +589,7 @@ export const applyToSchedule = mutation({
   },
   handler: async (ctx, args) => {
     const profile = await requireAuthenticatedProfile(ctx);
-    await requireOwnedSavedAvailability(
+    const savedAvailability = await requireOwnedSavedAvailability(
       ctx,
       args.savedAvailabilityId,
       profile._id
@@ -449,6 +612,11 @@ export const applyToSchedule = mutation({
       .unique();
     if (existingLink) {
       await ctx.db.delete(existingLink._id);
+    }
+
+    if (schedule.type === "one-off") {
+      await applyToOneOffSchedule(ctx, schedule, savedAvailability);
+      return;
     }
 
     // Delete non-exception selections (replaced by saved availability)

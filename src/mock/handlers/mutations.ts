@@ -444,6 +444,7 @@ export const mutationHandlers: Record<string, Handler> = {
 
   // savedAvailabilities
   "savedAvailabilities:applyToSchedule": noop,
+  "savedAvailabilities:saveFromOneOffWeek": noop,
   "savedAvailabilities:saveNewAndLink": noop,
   "savedAvailabilities:saveOverwriteDefaultAndLink": noop,
   "savedAvailabilities:unlinkFromSchedule": noop,
