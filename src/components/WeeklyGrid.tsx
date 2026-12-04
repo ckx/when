@@ -73,6 +73,7 @@ interface Props {
   userTimezone: string;
   selectionTimezone: string;
   weekStartDay: number;
+  showDayCopyPaste?: boolean;
   nominationHoverEnabled?: boolean;
   nominationHoverDistancePx?: number;
   selectMode: SelectMode;
@@ -190,6 +191,7 @@ export function WeeklyGrid({
   userTimezone,
   selectionTimezone,
   weekStartDay,
+  showDayCopyPaste = true,
   nominationHoverEnabled = true,
   nominationHoverDistancePx = DEFAULT_NOMINATION_HOVER_DISTANCE_PX,
   selectMode,
@@ -1048,7 +1050,7 @@ export function WeeklyGrid({
                     <div className={styles.dayHeading}>
                       <span className={styles.dayName}>{day}</span>
                       <span className={styles.dayDate}>{columnDates[i]}</span>
-                      {canEditAvailability && inRange && (
+                      {showDayCopyPaste && canEditAvailability && inRange && (
                         <>
                           <button type="button" className={styles.dayAction} aria-label={copyLabel}
                             title={copyLabel} onClick={() => copyDay(i)}>

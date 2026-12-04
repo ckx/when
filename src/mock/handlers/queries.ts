@@ -34,6 +34,7 @@ function currentUserProfile(args: Args) {
         timezone: profile.timezone,
         weekStartDay: profile.weekStartDay,
         dstNotifications: profile.dstNotifications,
+        showDayCopyPaste: profile.showDayCopyPaste ?? true,
         nominationHoverEnabled: profile.nominationHoverEnabled ?? true,
         nominationHoverDelayMs: profile.nominationHoverDelayMs ?? 0,
         nominationHoverDistancePx: profile.nominationHoverDistancePx ?? DEFAULT_NOMINATION_HOVER_DISTANCE_PX,

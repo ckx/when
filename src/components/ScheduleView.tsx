@@ -1230,6 +1230,7 @@ function SchedulePage({ id }: { id: string | undefined }) {
           userTimezone={timezone}
           selectionTimezone={selectionTimezone}
           weekStartDay={weekStartDay}
+          showDayCopyPaste={profile?.showDayCopyPaste}
           nominationHoverEnabled={profile?.nominationHoverEnabled}
           nominationHoverDistancePx={profile?.nominationHoverDistancePx}
           selectMode={activeSelectMode}
