@@ -23,7 +23,7 @@ interface Props {
   profileId: Id<"userProfiles"> | null;
   savedAvailabilities: SavedAvailability[];
   currentLink: AvailabilityLink | null;
-  onApply: (savedAvailabilityId: Id<"savedAvailabilities">) => void;
+  onApply: (savedAvailabilityId: Id<"savedAvailabilities"> | null) => void;
   onSaveOverwriteDefault: () => void;
   onSaveNew: () => void;
   onUnlink: () => void;
@@ -86,16 +86,6 @@ export function AvailabilitiesMenu({
     ? "No saved availabilities."
     : "Apply a saved availability to this schedule";
 
-  const saveDisabled = isOneOff;
-  const saveTitle = isOneOff
-    ? "Cannot save availability for one-off event"
-    : "Save current nominations as your default availability";
-
-  const saveNewDisabled = isOneOff;
-  const saveNewTitle = isOneOff
-    ? "Cannot save availability for one-off event"
-    : "Save current nominations as a new named availability";
-
   const unlinkDisabled = !isLinked;
   const unlinkTitle = !isLinked
     ? "No saved availability applied. Nothing to unlink."
@@ -103,20 +93,15 @@ export function AvailabilitiesMenu({
 
   const handleApplyClick = () => {
     if (applyDisabled) return;
-    if (savedAvailabilities.length === 1) {
-      // Apply directly
-      onApply(savedAvailabilities[0]._id);
-      setIsOpen(false);
-    } else {
-      // Open modal for selection
-      onApply(null as any); // Signal to parent to open modal
-      setIsOpen(false);
-    }
+    onApply(!isOneOff && savedAvailabilities.length === 1 ? savedAvailabilities[0]._id : null);
+    setIsOpen(false);
   };
 
   return (
     <div className={styles.menuWrapper} ref={menuRef}>
       <button
+        type="button"
+        aria-expanded={isOpen && !isNonCurrentWeek}
         onClick={() => !isNonCurrentWeek && setIsOpen(!isOpen)}
         className={cx(styles.menuButton, buttonStateClass)}
         title={buttonTitle}
@@ -143,56 +128,47 @@ export function AvailabilitiesMenu({
           </button>
 
           <div className={styles.menuDivider} />
-
-          {/* Save/overwrite default */}
-          <button
-            onClick={() => {
-              if (!saveDisabled) {
+          {!isOneOff && (
+            <button
+              onClick={() => {
                 onSaveOverwriteDefault();
                 setIsOpen(false);
-              }
-            }}
-            disabled={saveDisabled}
-            className={saveDisabled ? styles.menuItemDisabled : styles.menuItem}
-            title={saveTitle}
-          >
-            Save/overwrite and link default availability
-          </button>
-
-          {/* Save new */}
+              }}
+              className={styles.menuItem}
+              title="Save current nominations as your default availability"
+            >
+              Save/overwrite and link default availability
+            </button>
+          )}
           <button
             onClick={() => {
-              if (!saveNewDisabled) {
-                onSaveNew();
-                setIsOpen(false);
-              }
+              onSaveNew();
+              setIsOpen(false);
             }}
-            disabled={saveNewDisabled}
-            className={saveNewDisabled ? styles.menuItemDisabled : styles.menuItem}
-            title={saveNewTitle}
+            className={styles.menuItem}
           >
-            Save and link new availability...
+            {isOneOff ? "Save this week as availability..." : "Save and link new availability..."}
           </button>
 
-          <div className={styles.menuDivider} />
-
-          {/* Unlink */}
-          <button
-            onClick={() => {
-              if (!unlinkDisabled) {
-                onUnlink();
-                setIsOpen(false);
-              }
-            }}
-            disabled={unlinkDisabled}
-            className={unlinkDisabled ? styles.menuItemDisabled : styles.menuItem}
-            title={unlinkTitle}
-          >
-            Unlink from saved
-          </button>
+          {(!isOneOff || isLinked) && (
+            <>
+              <div className={styles.menuDivider} />
+              <button
+                onClick={() => {
+                  onUnlink();
+                  setIsOpen(false);
+                }}
+                disabled={unlinkDisabled}
+                className={unlinkDisabled ? styles.menuItemDisabled : styles.menuItem}
+                title={unlinkTitle}
+              >
+                Unlink from saved
+              </button>
+            </>
+          )}
 
           {/* Manage link */}
-          {savedAvailabilities.length > 0 && (
+          {(isOneOff || savedAvailabilities.length > 0) && (
             <>
               <div className={styles.menuDivider} />
               <button

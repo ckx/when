@@ -167,7 +167,7 @@ export function UserSettingsModal({ profile, anonymousClaim, onClose }: Props) {
         anonymousClaim: profile.authType === "anonymous" ? anonymousClaim : undefined,
         displayName,
         timezone,
-        weekStartDay,
+        weekStartDay: weekStartDay !== profile.weekStartDay ? weekStartDay : undefined,
         dstNotifications,
         showDayCopyPaste,
         nominationHoverEnabled,

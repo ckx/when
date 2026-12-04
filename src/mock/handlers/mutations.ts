@@ -5,6 +5,7 @@
  * reactive re-renders. Return values match the real Convex mutations.
  */
 
+import { DEFAULT_WEEK_START_DAY } from "../../../shared/weekStart";
 import * as store from "../store";
 import { identityIdForClaim } from "../identity";
 import { normalizeNominationHoverStyle } from "../../../shared/nominationHover";
@@ -29,7 +30,7 @@ function ensureProfile(args: Args) {
     identityId,
     displayName: args.displayName,
     timezone: args.timezone,
-    weekStartDay: 0,
+    weekStartDay: DEFAULT_WEEK_START_DAY,
     dstNotifications: true,
   });
 }
@@ -46,7 +47,10 @@ function updateProfile(args: Args) {
   const clean: Record<string, unknown> = {};
   if (args.displayName !== undefined) clean.displayName = args.displayName;
   if (args.timezone !== undefined) clean.timezone = args.timezone;
-  if (args.weekStartDay !== undefined) clean.weekStartDay = args.weekStartDay;
+  if (args.weekStartDay !== undefined) {
+    clean.weekStartDay = args.weekStartDay;
+    clean.weekStartDayExplicit = true;
+  }
   if (args.dstNotifications !== undefined) clean.dstNotifications = args.dstNotifications;
   if (args.showDayCopyPaste !== undefined) clean.showDayCopyPaste = args.showDayCopyPaste;
   if (args.nominationHoverEnabled !== undefined) clean.nominationHoverEnabled = args.nominationHoverEnabled;
@@ -445,6 +449,7 @@ export const mutationHandlers: Record<string, Handler> = {
 
   // savedAvailabilities
   "savedAvailabilities:applyToSchedule": noop,
+  "savedAvailabilities:saveFromOneOffWeek": noop,
   "savedAvailabilities:saveNewAndLink": noop,
   "savedAvailabilities:saveOverwriteDefaultAndLink": noop,
   "savedAvailabilities:unlinkFromSchedule": noop,

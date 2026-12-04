@@ -1,3 +1,4 @@
+import { DEFAULT_WEEK_START_DAY, getProfileWeekStartDay } from "../shared/weekStart";
 import { v } from "convex/values";
 import {
   MutationCtx,
@@ -371,7 +372,7 @@ export const ensureProfile = mutation({
           args.displayName?.trim() || result.identity?.name || "Anonymous",
         profileImageUrl: result.identity?.pictureUrl,
         timezone: args.timezone,
-        weekStartDay: 0,
+        weekStartDay: DEFAULT_WEEK_START_DAY,
         dstNotifications: true,
       });
       profile = (await ctx.db.get(profileId))!;
@@ -443,7 +444,7 @@ export const currentUserProfile = query({
       displayName: profile.displayName,
       profileImageUrl,
       timezone: profile.timezone,
-      weekStartDay: profile.weekStartDay,
+      weekStartDay: getProfileWeekStartDay(profile.weekStartDay, profile.weekStartDayExplicit),
       dstNotifications: profile.dstNotifications,
       showDayCopyPaste: profile.showDayCopyPaste ?? true,
       nominationHoverEnabled: profile.nominationHoverEnabled ?? true,
@@ -484,6 +485,7 @@ export const updateProfile = mutation({
         throw new Error("weekStartDay must be an integer from 0 to 6");
       }
       cleanUpdates.weekStartDay = args.weekStartDay;
+      cleanUpdates.weekStartDayExplicit = true;
     }
     if (args.dstNotifications !== undefined)
       cleanUpdates.dstNotifications = args.dstNotifications;
