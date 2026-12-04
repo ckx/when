@@ -1784,8 +1784,37 @@ input:disabled {
   font-weight: 500;
 }
 
-.dayHeadingLabel {
-  display: inline-block;
+.dayHeading,
+.dayActions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dayHeading {
+  gap: var(--space-1);
+}
+
+.dayAction {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  color: var(--color-text-faint);
+  background: transparent;
+}
+
+.dayAction:enabled:hover,
+.dayAction:focus-visible {
+  color: var(--color-text);
+  background: var(--color-surface-raised);
+}
+
+.dayAction:disabled {
+  opacity: 0.35;
 }
 
 .currentDayHeader {
