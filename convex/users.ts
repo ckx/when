@@ -1,3 +1,4 @@
+import { DEFAULT_WEEK_START_DAY } from "../shared/weekStart";
 import { v } from "convex/values";
 import {
   MutationCtx,
@@ -371,7 +372,7 @@ export const ensureProfile = mutation({
           args.displayName?.trim() || result.identity?.name || "Anonymous",
         profileImageUrl: result.identity?.pictureUrl,
         timezone: args.timezone,
-        weekStartDay: 0,
+        weekStartDay: DEFAULT_WEEK_START_DAY,
         dstNotifications: true,
       });
       profile = (await ctx.db.get(profileId))!;

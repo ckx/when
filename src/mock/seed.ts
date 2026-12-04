@@ -5,6 +5,7 @@
  * The anonymous identity matches the auth client mock.
  */
 
+import { DEFAULT_WEEK_START_DAY } from "../../shared/weekStart";
 import { insert } from "./store";
 import { identityIdForClaim, MOCK_ANONYMOUS_CLAIM } from "./identity";
 
@@ -39,7 +40,7 @@ const designerProfileId = insert("userProfiles", {
   identityId: identityIdForClaim(MOCK_ANONYMOUS_CLAIM),
   displayName: localStorage.getItem(ANON_NAME_KEY) || "Designer",
   timezone: userTimezone,
-  weekStartDay: 0,
+  weekStartDay: DEFAULT_WEEK_START_DAY,
   dstNotifications: true,
 });
 

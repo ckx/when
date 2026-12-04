@@ -48,6 +48,7 @@ describe("googly auth profile integration", () => {
     });
     expect(current?._id).toBe(profileId);
     expect(current?.authType).toBe("anonymous");
+    expect(current?.weekStartDay).toBe(1);
     expect(current).not.toHaveProperty("identityId");
     expect(JSON.stringify(current)).not.toContain(CLAIM_A);
 

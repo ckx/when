@@ -5,6 +5,7 @@
  * reactive re-renders. Return values match the real Convex mutations.
  */
 
+import { DEFAULT_WEEK_START_DAY } from "../../../shared/weekStart";
 import * as store from "../store";
 import { identityIdForClaim } from "../identity";
 import { normalizeNominationHoverStyle } from "../../../shared/nominationHover";
@@ -29,7 +30,7 @@ function ensureProfile(args: Args) {
     identityId,
     displayName: args.displayName,
     timezone: args.timezone,
-    weekStartDay: 0,
+    weekStartDay: DEFAULT_WEEK_START_DAY,
     dstNotifications: true,
   });
 }
