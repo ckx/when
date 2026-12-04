@@ -4,6 +4,7 @@
  * Each handler mirrors the return shape of its real Convex query function.
  */
 
+import { getProfileWeekStartDay } from "../../../shared/weekStart";
 import * as store from "../store";
 import { identityIdForClaim } from "../identity";
 import { DEFAULT_NOMINATION_HOVER_DISTANCE_PX, normalizeNominationHoverStyle } from "../../../shared/nominationHover";
@@ -32,7 +33,7 @@ function currentUserProfile(args: Args) {
         displayName: profile.displayName,
         profileImageUrl: profile.profileImageUrl,
         timezone: profile.timezone,
-        weekStartDay: profile.weekStartDay,
+        weekStartDay: getProfileWeekStartDay(profile.weekStartDay, profile.weekStartDayExplicit),
         dstNotifications: profile.dstNotifications,
         nominationHoverEnabled: profile.nominationHoverEnabled ?? true,
         nominationHoverDelayMs: profile.nominationHoverDelayMs ?? 0,
